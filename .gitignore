@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.env
+.env.*
+user_languages.json
+*.tmp
+*.ogg
+*.mp3
+*.wav

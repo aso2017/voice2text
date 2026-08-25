@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import threading
 
+from aiohttp import web
 import httpx
 import edge_tts
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
@@ -1333,8 +1334,49 @@ def validate_config() -> None:
         )
 
 
+async def _render_root(request):
+    return web.json_response({
+        "ok": True,
+        "service": "Voice2Text",
+        "status": "running",
+    })
+
+
+async def _render_health(request):
+    return web.json_response({
+        "ok": True,
+        "service": "Voice2Text",
+        "status": "healthy",
+    })
+
+
+def _start_render_http_server() -> None:
+    """Start a tiny HTTP server so Render Web Service can detect a port."""
+    port = int(os.getenv("PORT", "10000"))
+    app = web.Application()
+    app.router.add_get("/", _render_root)
+    app.router.add_get("/health", _render_health)
+    logger.info("Render HTTP server listening on 0.0.0.0:%s", port)
+    web.run_app(
+        app,
+        host="0.0.0.0",
+        port=port,
+        handle_signals=False,
+        print=None,
+    )
+
+
 def main() -> None:
     validate_config()
+
+    # Render Free Web Service requires an open HTTP port. The Telegram
+    # bot itself still uses polling; this tiny server is only for Render
+    # port detection, health checks, and cron-job.org keep-alive requests.
+    threading.Thread(
+        target=_start_render_http_server,
+        name="render-http-server",
+        daemon=True,
+    ).start()
 
     application = (
         Application.builder()
